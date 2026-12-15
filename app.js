@@ -61,8 +61,14 @@
   const nameOf = id => S.people[id]?.name || "Someone";
   // Against a guy the girl runs away, so her side reads "escapes" where his reads "catches".
   const girl = id => S.people[id]?.girl === true;
-  // In a girl vs girl or guy vs guy challenge, both sides read "catches".
-  const runs = (id, other) => girl(id) && !girl(other);
+  // Same-sex matchup: the likelier winner catches and the other escapes. Likelier winner = more catches in
+  // other decided matchups, then more votes in this one, then side A, so a result here never flips roles.
+  function sameCatcher(m) {
+    const wins = id => S.matchups.reduce((n, x) => n + (x.id !== m.id && S.results[x.id]?.catcher === id ? 1 : 0), 0);
+    const t = tally(m.id), wa = wins(m.a), wb = wins(m.b);
+    return wa !== wb ? (wa > wb ? m.a : m.b) : t.a !== t.b ? (t.a > t.b ? m.a : m.b) : m.a;
+  }
+  const runs = (id, other, m) => girl(id) !== girl(other) ? girl(id) : !!m && sameCatcher(m) !== id;
   const img = (p, cls = "av") => `<img class="${cls}" src="${esc(photo(p))}" alt="${esc(p?.name || "")}" data-fallback="${esc(initials(p?.name || "?"))}">`;
   document.addEventListener("error", e => { const t = e.target; if (t.tagName === "IMG" && t.dataset.fallback && t.src !== t.dataset.fallback) t.src = t.dataset.fallback; }, true);
 
@@ -135,7 +141,7 @@
       const resSide = res === m.a ? "a" : res === m.b ? "b" : null;
       const tools = admin ? (resSide
         ? `<span class="admin"><button class="mini" data-act="clear" data-m="${m.id}" type="button">Undo result</button></span>`
-        : `<span class="admin"><button class="mini" data-act="catch" data-m="${m.id}" data-p="${m.a}" type="button">${esc(A.name)} ${runs(m.a, m.b) ? "escaped" : "caught"}</button><button class="mini" data-act="catch" data-m="${m.id}" data-p="${m.b}" type="button">${esc(B.name)} ${runs(m.b, m.a) ? "escaped" : "caught"}</button></span>`) : "";
+        : `<span class="admin"><button class="mini" data-act="catch" data-m="${m.id}" data-p="${m.a}" type="button">${esc(A.name)} ${runs(m.a, m.b, m) ? "escaped" : "caught"}</button><button class="mini" data-act="catch" data-m="${m.id}" data-p="${m.b}" type="button">${esc(B.name)} ${runs(m.b, m.a, m) ? "escaped" : "caught"}</button></span>`) : "";
       return `<article class="card ${pick ? "voted" : ""}">
         <div class="versus">
           <div class="side a">${img(A)}<div class="name">${esc(A.name)}</div><div class="pct">${pa}%</div></div>
@@ -145,10 +151,10 @@
         <div class="bar" role="img" aria-label="${esc(A.name)} ${pa} percent, ${esc(B.name)} ${pb} percent"><i class="a" style="width:${pa}%"></i><i class="b" style="width:${pb}%"></i></div>
         <p class="q">${resSide ? "Final result" : "Who catches the other first?"}</p>
         <div class="two">
-          <button class="vote a ${pick === "a" ? "picked" : ""}" data-m="${m.id}" data-side="a" type="button">${pick === "a" ? "✓ " : ""}${esc(A.name)} ${runs(m.a, m.b) ? "escapes" : "catches"}</button>
-          <button class="vote b ${pick === "b" ? "picked" : ""}" data-m="${m.id}" data-side="b" type="button">${pick === "b" ? "✓ " : ""}${esc(B.name)} ${runs(m.b, m.a) ? "escapes" : "catches"}</button>
+          <button class="vote a ${pick === "a" ? "picked" : ""}" data-m="${m.id}" data-side="a" type="button">${pick === "a" ? "✓ " : ""}${esc(A.name)} ${runs(m.a, m.b, m) ? "escapes" : "catches"}</button>
+          <button class="vote b ${pick === "b" ? "picked" : ""}" data-m="${m.id}" data-side="b" type="button">${pick === "b" ? "✓ " : ""}${esc(B.name)} ${runs(m.b, m.a, m) ? "escapes" : "catches"}</button>
         </div>
-        <div class="foot"><span>${total} ${total === 1 ? "vote" : "votes"}</span>${resSide ? `<span class="result ${resSide}">${esc(nameOf(res))} ${runs(res, resSide === "a" ? m.b : m.a) ? "escaped" : "caught"} ${esc(nameOf(resSide === "a" ? m.b : m.a))}</span>` : ""}${tools}</div>
+        <div class="foot"><span>${total} ${total === 1 ? "vote" : "votes"}</span>${resSide ? `<span class="result ${resSide}">${esc(nameOf(res))} ${runs(res, resSide === "a" ? m.b : m.a, m) ? "escaped" : "caught"} ${esc(nameOf(resSide === "a" ? m.b : m.a))}</span>` : ""}${tools}</div>
       </article>`;
     }).join("");
   }
